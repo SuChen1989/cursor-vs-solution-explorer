@@ -95,4 +95,50 @@ async function compareSftp(vscode, node, show, fetchBytes = remoteBytes) {
   await show(path.basename(target), decode(bytes), local, !!doc);
 }
 
-module.exports = { sftpTarget, compareSftp, registerDiff };
+async function downloadSftp(vscode, node, storage, fetchBytes = remoteBytes) {
+  if (!vscode.workspace.isTrusted) throw Error('请在受信任的工作区中下载');
+  const { uri, target, cfg, dest, original, readConfig } = sftpTarget(vscode, node);
+  function checkLocal() {
+    if (vscode.workspace.textDocuments.some(d => d.isDirty && d.uri.toString() === uri.toString()))
+      throw Error('本地文件有未保存修改，请先保存再下载');
+    if (!fs.lstatSync(target).isFile()) throw Error('只能覆盖普通文件');
+    if (readConfig() !== original) throw Error('服务器配置已变化，请重新下载');
+  }
+  checkLocal();
+  const before = fs.readFileSync(target);
+  const bytes = await fetchBytes(vscode, cfg, dest);
+  if (!bytes) return;
+  function checkUnchanged() {
+    checkLocal();
+    if (!fs.readFileSync(target).equals(before)) throw Error('本地文件已变化，已取消覆盖');
+  }
+  checkUnchanged();
+  if (bytes.equals(before)) {
+    vscode.window.showInformationMessage('本地文件与服务器一致，无需下载。');
+    return;
+  }
+  const choice = await vscode.window.showWarningMessage('下载并覆盖本地文件？', {
+    modal: true, detail: cfg.host + ':' + (cfg.port || 22) + dest + '\n→ ' + target +
+      '\n本地 ' + before.length + ' 字节，服务器 ' + bytes.length + ' 字节。覆盖前将备份原文件。'
+  }, '下载并覆盖');
+  if (choice !== '下载并覆盖') return;
+  checkUnchanged();
+  const dir = path.join(storage.fsPath, 'download-backups');
+  fs.mkdirSync(dir, {recursive:true});
+  const backup = path.join(fs.mkdtempSync(path.join(dir, Date.now() + '-')), path.basename(target));
+  fs.writeFileSync(backup, before, {flag:'wx'});
+  const temp = path.join(path.dirname(target), '.uacs-' + require('crypto').randomUUID() + '.tmp');
+  const fd = fs.openSync(temp, 'wx', fs.statSync(target).mode);
+  try {
+    try { fs.writeFileSync(fd, bytes); } finally { fs.closeSync(fd); }
+    checkUnchanged();
+    fs.renameSync(temp, target);
+  } catch (error) {
+    fs.rmSync(temp, {force:true});
+    throw error;
+  }
+  const action = await vscode.window.showInformationMessage('已下载 ' + path.basename(target) + '，原文件已备份。', '查看备份');
+  if (action === '查看备份') await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(backup));
+}
+
+module.exports = { downloadSftp, sftpTarget, compareSftp, registerDiff };

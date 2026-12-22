@@ -1,4 +1,4 @@
-const { sftpTarget, compareSftp, registerDiff } = require('./src/sftpTarget');
+const { downloadSftp, sftpTarget, compareSftp, registerDiff } = require('./src/sftpTarget');
 const { makePlan } = require('./src/remoteMake');
 const vscode = require('vscode');
 const fs = require('fs');
@@ -871,6 +871,7 @@ function activate(context) {
   safeCommand('uacsSolutionExplorer.findInFolder', findInFolder);
   safeCommand('uacsSolutionExplorer.remoteMake', node => remoteMake(provider, node));
   safeCommand('uacsSolutionExplorer.compareSftp', node => compareSftp(vscode, node, showDiff));
+  safeCommand('uacsSolutionExplorer.downloadSftp', node => downloadSftp(vscode, node, context.globalStorageUri));
   safeCommand('uacsSolutionExplorer.uploadSftp', uploadSftp);
   safeCommand('uacsSolutionExplorer.copyPath', node => copyPath(provider, node, false));
   safeCommand('uacsSolutionExplorer.copyRelativePath', node => copyPath(provider, node, true));

@@ -71,6 +71,7 @@
       { "command": "uacsSolutionExplorer.paste", "title": "粘贴", "icon": "$(clippy)" },
       { "command": "uacsSolutionExplorer.remoteMake", "title": "远程编译 (make)" },
       { "command": "uacsSolutionExplorer.compareSftp", "title": "与服务器文件对比" },
+      { "command": "uacsSolutionExplorer.downloadSftp", "title": "SFTP 下载服务器文件" },
       { "command": "uacsSolutionExplorer.uploadSftp", "title": "SFTP 上传文件" },
       { "command": "uacsSolutionExplorer.copyPath", "title": "复制路径", "icon": "$(link)" },
       { "command": "uacsSolutionExplorer.copyRelativePath", "title": "复制相对路径", "icon": "$(go-to-file)" },
@@ -251,6 +252,11 @@
           "command": "uacsSolutionExplorer.compareSftp",
           "when": "view == uacs-solution-tree && viewItem == file",
           "group": "6_path@0"
+        },
+        {
+          "command": "uacsSolutionExplorer.downloadSftp",
+          "when": "view == uacs-solution-tree && viewItem == file",
+          "group": "6_path@0.25"
         },
         {
           "command": "uacsSolutionExplorer.uploadSftp",
