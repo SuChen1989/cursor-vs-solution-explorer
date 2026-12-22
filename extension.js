@@ -1,7 +1,9 @@
+const { sftpTarget, compareSftp, registerDiff } = require('./src/sftpTarget');
+const { makePlan } = require('./src/remoteMake');
 const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
-const { parseSolution, parseProject, buildTree, displayGroup, readText } = require('./src/model');
+const { parseSolution, parseProject, buildTree, displayGroup, displayFilterName, readText } = require('./src/model');
 
 function assetIcon(name) {
   const assets = path.join(__dirname, 'assets');
@@ -125,12 +127,12 @@ class SolutionProvider {
       if (parent) parent.items.push(item);
     }
     const make = (entries, parentPath = '', parentFilter) => [...entries.entries()].sort((a, b) => a[0].localeCompare(b[0], 'zh-CN')).map(([label, entry]) => {
-      const node = { label, kind: 'filter', contextValue: 'filter', collapsibleState: vscode.TreeItemCollapsibleState.Collapsed, iconPath: assetIcon('folder-filter'), children: [] };
+      const node = { label: displayFilterName(label), kind: 'filter', contextValue: 'filter', collapsibleState: vscode.TreeItemCollapsibleState.Collapsed, iconPath: assetIcon('folder-filter'), children: [] };
       this.parents.set(node, parentFilter || parentNode);
       node.projectInfo = projectInfo;
       node.filterPath = parentPath ? `${parentPath}\\${label}` : label;
       node.resource = path.resolve(project.dir, filterFolderRelative(node.filterPath));
-      node.tooltip = `${projectInfo.name} · ${node.filterPath}`;
+      node.tooltip = `${projectInfo.name} · ${displayFilterName(node.filterPath)}`;
       const files = entry.items.map(item => {
         const relative = item.include;
         const fileNode = new SolutionNode(path.basename(relative), 'file', path.normalize(path.join(project.dir, relative)));
@@ -648,6 +650,40 @@ async function newFolder(provider, node) {
   await reloadProvider(provider);
 }
 
+async function remoteMake(provider, node) {
+  if (!vscode.workspace.isTrusted) throw Error('请在受信任的工作区中编译');
+  if (!node?.projectInfo || !provider.solution) throw Error('请右键选择项目或项目内的文件');
+  const project = path.dirname(path.resolve(path.dirname(provider.solution.file), node.projectInfo.relativePath));
+  const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(project));
+  if (!folder) throw Error('请打开项目所在的 UACS 工作区');
+  const root = folder.uri.fsPath;
+  const config = path.join(root, '.vscode', 'sftp.json');
+  const cfg = JSON.parse(fs.readFileSync(config, 'utf8').replace(/^\uFEFF/, ''));
+  const plan = makePlan(root, project, cfg);
+  const ok = await vscode.window.showInformationMessage('在 ' + plan.address + ' 执行 make？',
+    { modal: true, detail: plan.dir + '\n只编译服务器上的代码，不会自动上传本地修改。' }, '编译');
+  if (ok !== '编译') return;
+  const ssh = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'OpenSSH', 'ssh.exe') : '/usr/bin/ssh';
+  const saved = cfg.password && !cfg.privateKeyPath
+    ? require('./src/passwordBuild').passwordBuild(vscode, cfg, plan.args.at(-1), ssh) : null;
+  const task = new vscode.Task({ type: 'uacsRemoteMake', directory: plan.dir, host: plan.address },
+    folder, '远程 make · ' + node.projectInfo.name, 'UACS', saved || new vscode.ProcessExecution(ssh, plan.args), []);
+  task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, focus: true, panel: vscode.TaskPanelKind.Dedicated };
+  await vscode.tasks.executeTask(task);
+}
+
+async function uploadSftp(node) {
+  const { uri, ext, target, cfg, dest, original, readConfig } = sftpTarget(vscode, node);
+  const dirty = () => vscode.workspace.textDocuments.some(d => d.uri.toString() === uri.toString() && d.isDirty);
+  if (dirty()) throw Error('请先保存文件，再上传');
+  const ok = await vscode.window.showWarningMessage('上传到 ' + cfg.host + ':' + (cfg.port || 22) + '？',
+    { modal: true, detail: target + '\n→ ' + dest + '\n服务器上的同名文件将被覆盖。' }, '上传');
+  if (ok !== '上传') return;
+  await ext.activate();
+  if (dirty() || readConfig() !== original) throw Error('文件或配置已变化，请重新上传');
+  await vscode.commands.executeCommand('sftp.upload.file', uri);
+}
+
 async function revealInFinder(node) {
   const target = nodePath(node);
   if (target) await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(target));
@@ -777,6 +813,7 @@ async function runEditorCommand(command, label) {
 }
 
 function activate(context) {
+  const showDiff = registerDiff(vscode, context);
   const provider = new SolutionProvider();
   vscode.commands.executeCommand('setContext', 'uacsSolutionExplorer.canPaste', false);
   const treeView = vscode.window.createTreeView('uacs-solution-tree', { treeDataProvider: provider, showCollapseAll: true });
@@ -832,6 +869,9 @@ function activate(context) {
   safeCommand('uacsSolutionExplorer.revealInFinder', revealInFinder);
   safeCommand('uacsSolutionExplorer.openInTerminal', openInTerminal);
   safeCommand('uacsSolutionExplorer.findInFolder', findInFolder);
+  safeCommand('uacsSolutionExplorer.remoteMake', node => remoteMake(provider, node));
+  safeCommand('uacsSolutionExplorer.compareSftp', node => compareSftp(vscode, node, showDiff));
+  safeCommand('uacsSolutionExplorer.uploadSftp', uploadSftp);
   safeCommand('uacsSolutionExplorer.copyPath', node => copyPath(provider, node, false));
   safeCommand('uacsSolutionExplorer.copyRelativePath', node => copyPath(provider, node, true));
   safeCommand('uacsSolutionExplorer.rename', node => renameNode(provider, node));

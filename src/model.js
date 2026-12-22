@@ -105,4 +105,10 @@ function buildTree(solution) {
   return roots;
 }
 
-module.exports = { readText, parseSolution, parseProject, buildTree, displayGroup, SOLUTION_FOLDER_GUID };
+function displayFilterName(value) {
+  // Decode MSBuild escapes once for display only. Keep filterPath unchanged.
+  return value.replace(/%(?:24|25|27|28|29|2a|3b|3f|40)/gi,
+    escape => String.fromCharCode(parseInt(escape.slice(1), 16)));
+}
+
+module.exports = { displayFilterName, readText, parseSolution, parseProject, buildTree, displayGroup, SOLUTION_FOLDER_GUID };

@@ -69,6 +69,9 @@
       { "command": "uacsSolutionExplorer.cut", "title": "剪切", "icon": "$(cut)" },
       { "command": "uacsSolutionExplorer.copy", "title": "复制", "icon": "$(copy)" },
       { "command": "uacsSolutionExplorer.paste", "title": "粘贴", "icon": "$(clippy)" },
+      { "command": "uacsSolutionExplorer.remoteMake", "title": "远程编译 (make)" },
+      { "command": "uacsSolutionExplorer.compareSftp", "title": "与服务器文件对比" },
+      { "command": "uacsSolutionExplorer.uploadSftp", "title": "SFTP 上传文件" },
       { "command": "uacsSolutionExplorer.copyPath", "title": "复制路径", "icon": "$(link)" },
       { "command": "uacsSolutionExplorer.copyRelativePath", "title": "复制相对路径", "icon": "$(go-to-file)" },
       { "command": "uacsSolutionExplorer.rename", "title": "重命名...", "icon": "$(edit)" },
@@ -243,6 +246,21 @@
           "when": "view == uacs-solution-tree && (viewItem == solution || viewItem == solutionFolder || viewItem == project || viewItem == filter || viewItem == file)",
           "enablement": "uacsSolutionExplorer.canPaste",
           "group": "5_edit@3"
+        },
+        {
+          "command": "uacsSolutionExplorer.compareSftp",
+          "when": "view == uacs-solution-tree && viewItem == file",
+          "group": "6_path@0"
+        },
+        {
+          "command": "uacsSolutionExplorer.uploadSftp",
+          "when": "view == uacs-solution-tree && viewItem == file",
+          "group": "6_path@0.5"
+        },
+        {
+          "command": "uacsSolutionExplorer.remoteMake",
+          "when": "view == uacs-solution-tree && (viewItem == project || viewItem == file)",
+          "group": "6_path@1"
         },
         {
           "command": "uacsSolutionExplorer.copyPath",
